@@ -141,6 +141,46 @@ describe("loadConfig", () => {
     });
   });
 
+  it("writes multi-agent settings when bootstrapping a policy config", () => {
+    mockReadFileSync.mockImplementation(() => {
+      const error = new Error("ENOENT");
+      Object.assign(error, { code: "ENOENT" });
+      throw error;
+    });
+
+    const config = loadConfig({
+      agent: "gemini",
+      agents: ["gemini", "codex", "claude"],
+      strategy: "parallel",
+    });
+
+    expect(mockWriteFileSync).toHaveBeenCalledWith(
+      "/mock-home/.gnhf/config.yml",
+      [
+        "# Agent to use by default",
+        "agent: gemini",
+        "",
+        "# Optional multi-agent policy",
+        "agents:",
+        "  - gemini",
+        "  - codex",
+        "  - claude",
+        "strategy: parallel",
+        "",
+        "# Abort after this many consecutive failures",
+        "maxConsecutiveFailures: 3",
+        "",
+      ].join("\n"),
+      "utf-8",
+    );
+    expect(config).toEqual({
+      agent: "gemini",
+      agents: ["gemini", "codex", "claude"],
+      strategy: "parallel",
+      maxConsecutiveFailures: 3,
+    });
+  });
+
   it("reads config from ~/.gnhf/config.yml", () => {
     mockReadFileSync.mockReturnValue("agent: codex\n");
 

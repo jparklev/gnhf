@@ -137,7 +137,7 @@ export class Orchestrator extends EventEmitter<OrchestratorEvents> {
 
         const iterationPrompt = buildIterationPrompt({
           n: this.state.currentIteration,
-          runId: this.runInfo.runId,
+          notesPath: this.runInfo.notesPath,
           prompt: this.prompt,
         });
 

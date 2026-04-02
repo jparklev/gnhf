@@ -47,6 +47,7 @@ You wake up to a branch full of clean work and a log of everything that happened
 - **Dead simple** — one command starts an autonomous loop that runs until you Ctrl+C or a configured runtime cap is reached
 - **Long running** — each iteration is committed on success, rolled back on failure, with sensible retries and exponential backoff
 - **Agent-agnostic** — works with Claude Code, Codex, Gemini CLI, Rovo Dev, or OpenCode out of the box
+- **Multi-agent** — coordinate several agents with `round_robin`, `fallback`, or isolated `parallel` worktrees
 
 ## Quick Start
 
@@ -60,6 +61,12 @@ $ gnhf "reduce complexity of the codebase without changing functionality" \
     --max-iterations 10 \
     --max-tokens 5000000
 # have a good nap
+```
+
+```sh
+$ gnhf "chip away at tech debt in tiny safe steps" \
+    --agents codex,gemini,claude \
+    --strategy round_robin
 ```
 
 Run `gnhf` from inside a Git repository with a clean working tree. If you are starting from a plain directory, run `git init` first.
@@ -146,6 +153,8 @@ npm link
 | Flag                   | Description                                                | Default                |
 | ---------------------- | ---------------------------------------------------------- | ---------------------- |
 | `--agent <agent>`      | Agent to use (`claude`, `codex`, `gemini`, `rovodev`, or `opencode`) | config file (`claude`) |
+| `--agents <agents>`    | Comma-separated agents to coordinate                       | none                   |
+| `--strategy <strategy>` | Multi-agent strategy (`round_robin`, `fallback`, `parallel`) | `round_robin` when `--agents` is set |
 | `--max-iterations <n>` | Abort after `n` total iterations                           | unlimited              |
 | `--max-tokens <n>`     | Abort after `n` total input+output tokens                  | unlimited              |
 | `--version`            | Show version                                               |                        |
@@ -158,6 +167,18 @@ Config lives at `~/.gnhf/config.yml`:
 # Agent to use by default (claude, codex, gemini, rovodev, or opencode)
 agent: claude
 
+# Optional multi-agent policy
+# agents:
+#   - codex
+#   - gemini
+#   - claude
+# strategy: round_robin
+#
+# Strategy meanings:
+# - round_robin: alternate agents by iteration
+# - fallback: try agents in order until one succeeds
+# - parallel: run each agent in its own worktree and apply the first successful patch
+#
 # Abort after this many consecutive failures
 maxConsecutiveFailures: 3
 ```
@@ -168,7 +189,7 @@ CLI flags override config file values. The iteration and token caps are runtime-
 
 ## Agents
 
-`gnhf` supports five agents:
+`gnhf` supports five agents, and you can run them either one at a time with `--agent` or as a coordinated set with `--agents` plus `--strategy`.
 
 | Agent       | Flag               | Requirements                                                               | Notes                                                                                                                                                                                                            |
 | ----------- | ------------------ | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -177,6 +198,14 @@ CLI flags override config file values. The iteration and token caps are runtime-
 | Gemini CLI  | `--agent gemini`   | Install Google's `gemini` CLI and sign in first.                            | `gnhf` invokes `gemini -p ... --output-format json --yolo` in headless mode and parses the structured JSON response.                                                                                              |
 | Rovo Dev    | `--agent rovodev`  | Install Atlassian's `acli` and authenticate it with Rovo Dev first.        | `gnhf` starts a local `acli rovodev serve --disable-session-token <port>` process automatically in the repo workspace.                                                                                           |
 | OpenCode    | `--agent opencode` | Install `opencode` and configure at least one usable model provider first. | `gnhf` starts a local `opencode serve --hostname 127.0.0.1 --port <port> --print-logs` process automatically, creates a per-run session, and applies a blanket allow rule so tool calls do not block on prompts. |
+
+## Multi-Agent Strategies
+
+| Strategy      | Behavior |
+| ------------- | -------- |
+| `round_robin` | Use the next agent in the list for each new iteration. |
+| `fallback`    | Try agents in order within the same iteration, resetting the repo between attempts until one succeeds. |
+| `parallel`    | Run each agent in its own detached git worktree, then apply the first successful patch back to the main checkout. |
 
 ## Development
 

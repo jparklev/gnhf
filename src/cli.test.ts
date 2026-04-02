@@ -41,7 +41,10 @@ async function runCliWithMocks(
   }) as typeof process.exit);
 
   const loadConfig = vi.fn(() => config);
-  const createAgent = vi.fn(() => ({ name: config.agent }));
+  const getAgentDisplayName = vi.fn(
+    () => config.strategy ?? config.agent,
+  );
+  const createAgentFromConfig = vi.fn(() => ({ name: config.agent }));
 
   const orchestratorStart =
     overrides.orchestratorStart ?? vi.fn(() => Promise.resolve());
@@ -69,7 +72,7 @@ async function runCliWithMocks(
   const orchestratorCtor = vi.fn();
 
   vi.resetModules();
-  vi.doMock("./core/config.js", () => ({ loadConfig }));
+  vi.doMock("./core/config.js", () => ({ loadConfig, getAgentDisplayName }));
   vi.doMock("./core/git.js", () => ({
     ensureCleanWorkingTree: vi.fn(),
     createBranch: vi.fn(),
@@ -81,7 +84,7 @@ async function runCliWithMocks(
     resumeRun: vi.fn(),
     getLastIterationNumber: vi.fn(() => 0),
   }));
-  vi.doMock("./core/agents/factory.js", () => ({ createAgent }));
+  vi.doMock("./core/agents/factory.js", () => ({ createAgentFromConfig }));
   vi.doMock("./core/orchestrator.js", () => ({
     Orchestrator: class MockOrchestrator {
       constructor(...args: unknown[]) {
@@ -111,7 +114,7 @@ async function runCliWithMocks(
     exitSpy.mockRestore();
   }
 
-  return { loadConfig, createAgent, orchestratorCtor };
+  return { loadConfig, createAgentFromConfig, orchestratorCtor };
 }
 
 describe("cli", () => {
@@ -140,17 +143,20 @@ describe("cli", () => {
   });
 
   it("uses config.agent when --agent is not passed", async () => {
-    const { loadConfig, createAgent } = await runCliWithMocks(["ship it"], {
+    const { loadConfig, createAgentFromConfig } = await runCliWithMocks(["ship it"], {
       agent: "codex",
       maxConsecutiveFailures: 3,
     });
 
     expect(loadConfig).toHaveBeenCalledWith(undefined);
-    expect(createAgent).toHaveBeenCalledWith("codex", stubRunInfo);
+    expect(createAgentFromConfig).toHaveBeenCalledWith(
+      { agent: "codex", maxConsecutiveFailures: 3 },
+      stubRunInfo,
+    );
   });
 
   it("uses the explicit --agent flag as an override", async () => {
-    const { loadConfig, createAgent } = await runCliWithMocks(
+    const { loadConfig, createAgentFromConfig } = await runCliWithMocks(
       ["ship it", "--agent", "claude"],
       {
         agent: "claude",
@@ -159,11 +165,14 @@ describe("cli", () => {
     );
 
     expect(loadConfig).toHaveBeenCalledWith({ agent: "claude" });
-    expect(createAgent).toHaveBeenCalledWith("claude", stubRunInfo);
+    expect(createAgentFromConfig).toHaveBeenCalledWith(
+      { agent: "claude", maxConsecutiveFailures: 3 },
+      stubRunInfo,
+    );
   });
 
   it("accepts rovodev as an explicit --agent override", async () => {
-    const { loadConfig, createAgent } = await runCliWithMocks(
+    const { loadConfig, createAgentFromConfig } = await runCliWithMocks(
       ["ship it", "--agent", "rovodev"],
       {
         agent: "rovodev",
@@ -172,11 +181,14 @@ describe("cli", () => {
     );
 
     expect(loadConfig).toHaveBeenCalledWith({ agent: "rovodev" });
-    expect(createAgent).toHaveBeenCalledWith("rovodev", stubRunInfo);
+    expect(createAgentFromConfig).toHaveBeenCalledWith(
+      { agent: "rovodev", maxConsecutiveFailures: 3 },
+      stubRunInfo,
+    );
   });
 
   it("accepts opencode as an explicit --agent override", async () => {
-    const { loadConfig, createAgent } = await runCliWithMocks(
+    const { loadConfig, createAgentFromConfig } = await runCliWithMocks(
       ["ship it", "--agent", "opencode"],
       {
         agent: "opencode",
@@ -185,11 +197,14 @@ describe("cli", () => {
     );
 
     expect(loadConfig).toHaveBeenCalledWith({ agent: "opencode" });
-    expect(createAgent).toHaveBeenCalledWith("opencode", stubRunInfo);
+    expect(createAgentFromConfig).toHaveBeenCalledWith(
+      { agent: "opencode", maxConsecutiveFailures: 3 },
+      stubRunInfo,
+    );
   });
 
   it("accepts gemini as an explicit --agent override", async () => {
-    const { loadConfig, createAgent } = await runCliWithMocks(
+    const { loadConfig, createAgentFromConfig } = await runCliWithMocks(
       ["ship it", "--agent", "gemini"],
       {
         agent: "gemini",
@@ -200,7 +215,37 @@ describe("cli", () => {
     expect(loadConfig).toHaveBeenCalledWith({
       agent: "gemini",
     });
-    expect(createAgent).toHaveBeenCalledWith("gemini", stubRunInfo);
+    expect(createAgentFromConfig).toHaveBeenCalledWith(
+      { agent: "gemini", maxConsecutiveFailures: 3 },
+      stubRunInfo,
+    );
+  });
+
+  it("accepts a multi-agent strategy from the CLI", async () => {
+    const { loadConfig, createAgentFromConfig } = await runCliWithMocks(
+      ["ship it", "--agents", "gemini,codex,claude", "--strategy", "round_robin"],
+      {
+        agent: "claude",
+        agents: ["gemini", "codex", "claude"],
+        strategy: "round_robin",
+        maxConsecutiveFailures: 3,
+      } as Config,
+    );
+
+    expect(loadConfig).toHaveBeenCalledWith({
+      agent: "gemini",
+      agents: ["gemini", "codex", "claude"],
+      strategy: "round_robin",
+    });
+    expect(createAgentFromConfig).toHaveBeenCalledWith(
+      {
+        agent: "claude",
+        agents: ["gemini", "codex", "claude"],
+        strategy: "round_robin",
+        maxConsecutiveFailures: 3,
+      },
+      stubRunInfo,
+    );
   });
 
   it("passes max iteration and token caps to the orchestrator", async () => {

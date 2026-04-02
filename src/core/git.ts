@@ -7,16 +7,20 @@ function translateGitError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-function git(args: string, cwd: string): string {
+function gitRaw(args: string, cwd: string): string {
   try {
     return execSync(`git ${args}`, {
       cwd,
       encoding: "utf-8",
       stdio: "pipe",
-    }).trim();
+    });
   } catch (error) {
     throw translateGitError(error);
   }
+}
+
+function git(args: string, cwd: string): string {
+  return gitRaw(args, cwd).trim();
 }
 
 function isGitRepository(cwd: string): boolean {
@@ -117,4 +121,31 @@ export function commitAll(message: string, cwd: string): void {
 export function resetHard(cwd: string): void {
   git("reset --hard HEAD", cwd);
   git("clean -fd", cwd);
+}
+
+export function addDetachedWorktree(path: string, cwd: string): void {
+  git(`worktree add --detach ${path} HEAD`, cwd);
+}
+
+export function removeWorktree(path: string, cwd: string): void {
+  git(`worktree remove --force ${path}`, cwd);
+}
+
+export function stageAll(cwd: string): void {
+  git("add -A", cwd);
+}
+
+export function getStagedDiff(baseCommit: string, cwd: string): string {
+  return gitRaw(`diff --binary --cached ${baseCommit}`, cwd);
+}
+
+export function applyPatch(patch: string, cwd: string): void {
+  if (!patch.trim()) return;
+
+  execSync("git apply --whitespace=nowarn", {
+    cwd,
+    encoding: "utf-8",
+    stdio: "pipe",
+    input: patch,
+  });
 }

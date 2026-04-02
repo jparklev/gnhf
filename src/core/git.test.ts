@@ -6,13 +6,18 @@ vi.mock("node:child_process", () => ({
 
 import { execSync } from "node:child_process";
 import {
+  addDetachedWorktree,
+  applyPatch,
   ensureCleanWorkingTree,
   createBranch,
   commitAll,
   findLegacyRunBaseCommit,
+  getStagedDiff,
   getBranchCommitCount,
   getCurrentBranch,
   resetHard,
+  removeWorktree,
+  stageAll,
 } from "./git.js";
 
 const mockExecSync = vi.mocked(execSync);
@@ -254,6 +259,67 @@ describe("git utilities", () => {
         encoding: "utf-8",
         stdio: "pipe",
       });
+    });
+  });
+
+  describe("worktrees and patches", () => {
+    it("adds a detached worktree at HEAD", () => {
+      addDetachedWorktree("/tmp/worktree", "/repo");
+      expect(mockExecSync).toHaveBeenCalledWith(
+        "git worktree add --detach /tmp/worktree HEAD",
+        {
+          cwd: "/repo",
+          encoding: "utf-8",
+          stdio: "pipe",
+        },
+      );
+    });
+
+    it("removes a worktree forcefully", () => {
+      removeWorktree("/tmp/worktree", "/repo");
+      expect(mockExecSync).toHaveBeenCalledWith(
+        "git worktree remove --force /tmp/worktree",
+        {
+          cwd: "/repo",
+          encoding: "utf-8",
+          stdio: "pipe",
+        },
+      );
+    });
+
+    it("stages all files in a worktree", () => {
+      stageAll("/repo");
+      expect(mockExecSync).toHaveBeenCalledWith("git add -A", {
+        cwd: "/repo",
+        encoding: "utf-8",
+        stdio: "pipe",
+      });
+    });
+
+    it("returns the raw staged diff", () => {
+      mockExecSync.mockReturnValue("diff --git a/file b/file\n");
+      expect(getStagedDiff("HEAD", "/repo")).toBe("diff --git a/file b/file\n");
+      expect(mockExecSync).toHaveBeenCalledWith(
+        "git diff --binary --cached HEAD",
+        {
+          cwd: "/repo",
+          encoding: "utf-8",
+          stdio: "pipe",
+        },
+      );
+    });
+
+    it("applies a patch through git apply", () => {
+      applyPatch("diff --git a/file b/file\n", "/repo");
+      expect(mockExecSync).toHaveBeenCalledWith(
+        "git apply --whitespace=nowarn",
+        {
+          cwd: "/repo",
+          encoding: "utf-8",
+          stdio: "pipe",
+          input: "diff --git a/file b/file\n",
+        },
+      );
     });
   });
 });

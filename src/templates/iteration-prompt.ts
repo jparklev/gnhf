@@ -1,6 +1,6 @@
 export function buildIterationPrompt(params: {
   n: number;
-  runId: string;
+  notesPath: string;
   prompt: string;
 }): string {
   return `You are working autonomously on an objective given below.
@@ -8,7 +8,7 @@ This is iteration ${params.n} of an ongoing loop to fully accomplish the objecti
 
 ## Instructions
 
-1. Read .gnhf/runs/${params.runId}/notes.md first to understand what has been done in previous iterations.
+1. Read ${params.notesPath} first to understand what has been done in previous iterations.
 2. Focus on the next smallest logical unit of work that's individually testable and would make incremental progress towards the objective - that's the scope of this iteration.
 3. If you made code changes, run build/tests/linters/formatters if available to validate your work.
 4. Do NOT make any git commits. Commits will be handled automatically by the gnhf orchestrator.

@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import process from "node:process";
 import { createInterface } from "node:readline";
 import { Command, InvalidArgumentError } from "commander";
-import { loadConfig } from "./core/config.js";
+import {
+  getAgentDisplayName,
+  type AgentName,
+  type AgentStrategy,
+  loadConfig,
+} from "./core/config.js";
 import {
   ensureCleanWorkingTree,
   createBranch,
@@ -15,7 +20,7 @@ import {
   resumeRun,
   getLastIterationNumber,
 } from "./core/run.js";
-import { createAgent } from "./core/agents/factory.js";
+import { createAgentFromConfig } from "./core/agents/factory.js";
 import { Orchestrator } from "./core/orchestrator.js";
 import { MockOrchestrator } from "./mock-orchestrator.js";
 import { Renderer } from "./renderer.js";
@@ -37,6 +42,29 @@ function parseNonNegativeInteger(value: string): number {
   }
 
   return parsed;
+}
+
+function parseAgentList(value: string): AgentName[] {
+  const agents = value
+    .split(",")
+    .map((agent) => agent.trim())
+    .filter(Boolean);
+
+  if (agents.length === 0) {
+    throw new InvalidArgumentError("must include at least one agent");
+  }
+
+  return agents as AgentName[];
+}
+
+function parseStrategy(value: string): AgentStrategy {
+  if (value === "round_robin" || value === "fallback" || value === "parallel") {
+    return value;
+  }
+
+  throw new InvalidArgumentError(
+    'must be one of "round_robin", "fallback", or "parallel"',
+  );
 }
 
 function humanizeErrorMessage(message: string): string {
@@ -81,6 +109,16 @@ program
     "Agent to use (claude, codex, gemini, rovodev, or opencode)",
   )
   .option(
+    "--agents <agents>",
+    "Comma-separated agents to coordinate (for example: gemini,codex,claude)",
+    parseAgentList,
+  )
+  .option(
+    "--strategy <strategy>",
+    "Multi-agent strategy (round_robin, fallback, or parallel)",
+    parseStrategy,
+  )
+  .option(
     "--max-iterations <n>",
     "Abort after N total iterations",
     parseNonNegativeInteger,
@@ -96,6 +134,8 @@ program
       promptArg: string | undefined,
       options: {
         agent?: string;
+        agents?: AgentName[];
+        strategy?: AgentStrategy;
         maxIterations?: number;
         maxTokens?: number;
         mock: boolean;
@@ -122,6 +162,14 @@ program
       }
 
       const agentName = options.agent;
+      const agentNames = options.agents;
+      const strategy = options.strategy;
+
+      if (agentName && agentNames?.length) {
+        console.error('Use either "--agent" or "--agents", not both.');
+        process.exit(1);
+      }
+
       if (
         agentName !== undefined &&
         agentName !== "claude" &&
@@ -136,17 +184,37 @@ program
         process.exit(1);
       }
 
+      if (
+        agentNames &&
+        agentNames.some(
+          (name) =>
+            name !== "claude" &&
+            name !== "codex" &&
+            name !== "gemini" &&
+            name !== "rovodev" &&
+            name !== "opencode",
+        )
+      ) {
+        console.error(
+          `Unknown agent in list: ${agentNames.join(", ")}. Use "claude", "codex", "gemini", "rovodev", or "opencode".`,
+        );
+        process.exit(1);
+      }
+
       const config = loadConfig(
-        agentName
+        agentNames?.length
           ? {
-              agent: agentName as
-                | "claude"
-                | "codex"
-                | "gemini"
-                | "rovodev"
-                | "opencode",
+              agent: agentNames[0]!,
+              agents: agentNames,
+              strategy,
             }
-          : undefined,
+          : agentName
+            ? {
+                agent: agentName as AgentName,
+              }
+            : strategy
+              ? { strategy }
+              : undefined,
       );
       if (
         config.agent !== "claude" &&
@@ -157,6 +225,22 @@ program
       ) {
         console.error(
           `Unknown agent: ${config.agent}. Use "claude", "codex", "gemini", "rovodev", or "opencode".`,
+        );
+        process.exit(1);
+      }
+      if (
+        config.agents &&
+        config.agents.some(
+          (name) =>
+            name !== "claude" &&
+            name !== "codex" &&
+            name !== "gemini" &&
+            name !== "rovodev" &&
+            name !== "opencode",
+        )
+      ) {
+        console.error(
+          `Unknown agent in list: ${config.agents.join(", ")}. Use "claude", "codex", "gemini", "rovodev", or "opencode".`,
         );
         process.exit(1);
       }
@@ -204,7 +288,7 @@ program
         runInfo = initializeNewBranch(prompt, cwd);
       }
 
-      const agent = createAgent(config.agent, runInfo);
+      const agent = createAgentFromConfig(config, runInfo);
       const orchestrator = new Orchestrator(
         config,
         agent,
@@ -219,7 +303,11 @@ program
       );
 
       enterAltScreen();
-      const renderer = new Renderer(orchestrator, prompt, config.agent);
+      const renderer = new Renderer(
+        orchestrator,
+        prompt,
+        getAgentDisplayName(config),
+      );
       renderer.start();
 
       const orchestratorPromise = orchestrator

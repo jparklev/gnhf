@@ -3,8 +3,19 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import yaml from "js-yaml";
 
+export type AgentName =
+  | "claude"
+  | "codex"
+  | "gemini"
+  | "rovodev"
+  | "opencode";
+
+export type AgentStrategy = "round_robin" | "fallback" | "parallel";
+
 export interface Config {
-  agent: "claude" | "codex" | "gemini" | "rovodev" | "opencode";
+  agent: AgentName;
+  agents?: AgentName[];
+  strategy?: AgentStrategy;
   maxConsecutiveFailures: number;
 }
 
@@ -21,12 +32,26 @@ function isMissingConfigError(error: unknown): boolean {
 }
 
 function serializeConfig(config: Config): string {
-  return `# Agent to use by default
-agent: ${config.agent}
+  const lines = ["# Agent to use by default", `agent: ${config.agent}`, ""];
 
-# Abort after this many consecutive failures
-maxConsecutiveFailures: ${config.maxConsecutiveFailures}
-`;
+  if (config.agents?.length) {
+    lines.push("# Optional multi-agent policy", "agents:");
+    for (const agent of config.agents) {
+      lines.push(`  - ${agent}`);
+    }
+    if (config.strategy) {
+      lines.push(`strategy: ${config.strategy}`);
+    }
+    lines.push("");
+  }
+
+  lines.push(
+    "# Abort after this many consecutive failures",
+    `maxConsecutiveFailures: ${config.maxConsecutiveFailures}`,
+    "",
+  );
+
+  return lines.join("\n");
 }
 
 export function loadConfig(overrides?: Partial<Config>): Config {
@@ -58,4 +83,21 @@ export function loadConfig(overrides?: Partial<Config>): Config {
   }
 
   return resolvedConfig;
+}
+
+export function getConfiguredAgents(config: Config): AgentName[] {
+  return config.agents?.length ? config.agents : [config.agent];
+}
+
+export function getConfiguredStrategy(
+  config: Config,
+): AgentStrategy | "single" {
+  return getConfiguredAgents(config).length > 1
+    ? (config.strategy ?? "round_robin")
+    : "single";
+}
+
+export function getAgentDisplayName(config: Config): string {
+  const strategy = getConfiguredStrategy(config);
+  return strategy === "single" ? getConfiguredAgents(config)[0] : strategy;
 }
