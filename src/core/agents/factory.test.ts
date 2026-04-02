@@ -18,6 +18,13 @@ vi.mock("./codex.js", () => {
   return { CodexAgent };
 });
 
+vi.mock("./gemini.js", () => {
+  const GeminiAgent = vi.fn(function (this: Record<string, unknown>) {
+    this.name = "gemini";
+  });
+  return { GeminiAgent };
+});
+
 vi.mock("./rovodev.js", () => {
   const RovoDevAgent = vi.fn(function (
     this: Record<string, unknown>,
@@ -39,6 +46,7 @@ vi.mock("./opencode.js", () => {
 import { createAgent } from "./factory.js";
 import { ClaudeAgent } from "./claude.js";
 import { CodexAgent } from "./codex.js";
+import { GeminiAgent } from "./gemini.js";
 import { OpenCodeAgent } from "./opencode.js";
 import { RovoDevAgent } from "./rovodev.js";
 import type { RunInfo } from "../run.js";
@@ -76,5 +84,11 @@ describe("createAgent", () => {
     const agent = createAgent("opencode", stubRunInfo);
     expect(OpenCodeAgent).toHaveBeenCalled();
     expect(agent.name).toBe("opencode");
+  });
+
+  it("creates a Gemini agent when name is 'gemini'", () => {
+    const agent = createAgent("gemini", stubRunInfo);
+    expect(GeminiAgent).toHaveBeenCalledWith();
+    expect(agent.name).toBe("gemini");
   });
 });

@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import yaml from "js-yaml";
 
 export interface Config {
-  agent: "claude" | "codex" | "rovodev" | "opencode";
+  agent: "claude" | "codex" | "gemini" | "rovodev" | "opencode";
   maxConsecutiveFailures: number;
 }
 

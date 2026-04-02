@@ -188,6 +188,21 @@ describe("cli", () => {
     expect(createAgent).toHaveBeenCalledWith("opencode", stubRunInfo);
   });
 
+  it("accepts gemini as an explicit --agent override", async () => {
+    const { loadConfig, createAgent } = await runCliWithMocks(
+      ["ship it", "--agent", "gemini"],
+      {
+        agent: "gemini",
+        maxConsecutiveFailures: 3,
+      },
+    );
+
+    expect(loadConfig).toHaveBeenCalledWith({
+      agent: "gemini",
+    });
+    expect(createAgent).toHaveBeenCalledWith("gemini", stubRunInfo);
+  });
+
   it("passes max iteration and token caps to the orchestrator", async () => {
     const { orchestratorCtor } = await runCliWithMocks(
       ["ship it", "--max-iterations", "12", "--max-tokens", "3456"],

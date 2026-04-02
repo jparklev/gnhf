@@ -78,7 +78,7 @@ program
   .argument("[prompt]", "The objective for the coding agent")
   .option(
     "--agent <agent>",
-    "Agent to use (claude, codex, rovodev, or opencode)",
+    "Agent to use (claude, codex, gemini, rovodev, or opencode)",
   )
   .option(
     "--max-iterations <n>",
@@ -126,11 +126,12 @@ program
         agentName !== undefined &&
         agentName !== "claude" &&
         agentName !== "codex" &&
+        agentName !== "gemini" &&
         agentName !== "rovodev" &&
         agentName !== "opencode"
       ) {
         console.error(
-          `Unknown agent: ${options.agent}. Use "claude", "codex", "rovodev", or "opencode".`,
+          `Unknown agent: ${options.agent}. Use "claude", "codex", "gemini", "rovodev", or "opencode".`,
         );
         process.exit(1);
       }
@@ -138,18 +139,24 @@ program
       const config = loadConfig(
         agentName
           ? {
-              agent: agentName as "claude" | "codex" | "rovodev" | "opencode",
+              agent: agentName as
+                | "claude"
+                | "codex"
+                | "gemini"
+                | "rovodev"
+                | "opencode",
             }
           : undefined,
       );
       if (
         config.agent !== "claude" &&
         config.agent !== "codex" &&
+        config.agent !== "gemini" &&
         config.agent !== "rovodev" &&
         config.agent !== "opencode"
       ) {
         console.error(
-          `Unknown agent: ${config.agent}. Use "claude", "codex", "rovodev", or "opencode".`,
+          `Unknown agent: ${config.agent}. Use "claude", "codex", "gemini", "rovodev", or "opencode".`,
         );
         process.exit(1);
       }
